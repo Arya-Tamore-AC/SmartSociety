@@ -1,0 +1,2 @@
+@using Microsoft.AspNetCore.Mvc.Rendering
+@Html.DropDownList("", ViewData[ViewData.ModelMetadata.PropertyName!] as IEnumerable<SelectListItem>, "-- select --", new { @class = "form-select" })

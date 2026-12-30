@@ -1,0 +1,17 @@
+@model List<FlatOccupancy>
+@{ List<AppUser> tenants = ViewBag.Tenants; }
+<h2>Flats and occupancy</h2><a class="btn btn-success" asp-action="EditFlat">Add flat</a>
+<div class="table-responsive"><table class="table"><tr><th>Flat</th><th>Owner</th><th>Occupant</th><th>From</th><th>To</th><th>Change occupant</th></tr>
+@foreach (var o in Model)
+{
+  <tr><td><a asp-action="EditFlat" asp-route-id="@o.FlatId">@o.Flat.Label</a></td><td>@o.Flat.Owner.FullName</td><td>@o.User.FullName @(o.IsTenant ? "(tenant)" : "(owner)")</td><td>@o.StartDate.Ist()</td><td>@o.EndDate.Ist()</td><td>
+  @if (o.EndDate is null)
+  {
+    <form asp-action="Occupy" asp-route-flatId="@o.FlatId" method="post" class="d-flex gap-1">
+      <select name="tenantId" class="form-select form-select-sm"><option value="">Owner lives here</option>
+      @foreach (var t in tenants) { <option value="@t.Id">@t.FullName</option> }
+      </select><button class="btn btn-sm btn-outline-success">Change</button></form>
+  }
+  </td></tr>
+}
+</table></div>

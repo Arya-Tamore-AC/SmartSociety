@@ -1,0 +1,15 @@
+@model List<AppUser>
+@{ Dictionary<string, string> roles = ViewBag.Roles; }
+<h2>Users</h2><a class="btn btn-success" asp-action="EditUser">Add user</a>
+<div class="table-responsive"><table class="table"><tr><th>Name</th><th>Role</th><th>Email</th><th>Mobile</th><th></th></tr>
+@foreach (var u in Model)
+{
+  <tr><td>@u.FullName @(u.IsActive ? "" : "(inactive)")</td><td>@roles.GetValueOrDefault(u.Id)</td><td>@u.Email</td><td>@u.PhoneNumber</td><td>
+  @if (roles.GetValueOrDefault(u.Id) != Roles.Admin)
+  {
+    <a asp-action="EditUser" asp-route-id="@u.Id">Edit</a>
+    <form asp-action="Toggle" asp-route-id="@u.Id" method="post" class="d-inline"><button class="btn btn-sm btn-link">@(u.IsActive ? "Deactivate" : "Activate")</button></form>
+  }
+  </td></tr>
+}
+</table></div>

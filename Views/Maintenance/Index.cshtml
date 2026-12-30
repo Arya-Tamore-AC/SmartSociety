@@ -1,0 +1,24 @@
+@model List<Maintenance>
+@{ var admin = User.IsInRole(Roles.Admin); }
+<h2>Maintenance</h2>
+@if (admin)
+{
+  <form asp-action="Generate" method="post" class="d-flex gap-2 mb-3"><input type="month" name="period" required class="form-control w-auto"><input type="number" name="amount" min="1" max="1000000" step="0.01" required placeholder="Amount" class="form-control w-auto"><button class="btn btn-success">Generate bills for all flats</button></form>
+}
+<div class="table-responsive"><table class="table"><tr><th>Flat</th><th>Month</th><th>Amount</th><th>Status</th><th>Paid by</th><th></th></tr>
+@foreach (var m in Model)
+{
+  <tr><td>@m.Flat.Label</td><td>@m.Period</td><td>₹@m.Amount</td><td>@m.Status @m.Method</td><td>@m.PaidBy?.FullName<br><small>@m.PaidAt.Ist()</small></td><td>
+  @if (m.Status == PayStatus.Pending)
+  {
+    <form asp-action="Pay" asp-route-id="@m.Id" method="post" class="d-flex gap-1"><select name="method" class="form-select form-select-sm w-auto">
+    @foreach (var x in Enum.GetValues<PayMethod>().Where(x => admin || x != PayMethod.Cash)) { <option>@x</option> }
+    </select><button class="btn btn-sm btn-success">@(admin ? "Mark paid" : "Pay")</button></form>
+    if (admin)
+    {
+      <form asp-action="Change" asp-route-id="@m.Id" method="post" class="d-flex gap-1 mt-1"><input type="number" name="amount" value="@m.Amount" min="1" step="0.01" class="form-control form-control-sm w-auto"><button class="btn btn-sm btn-outline-primary">Update</button><button name="delete" value="true" class="btn btn-sm btn-outline-danger">Delete</button></form>
+    }
+  }
+  </td></tr>
+}
+</table></div>

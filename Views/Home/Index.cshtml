@@ -1,0 +1,11 @@
+@model List<FlatOccupancy>
+@{ AppUser me = ViewBag.Me; }
+<h2>Welcome, @me.FullName</h2>
+<p>@me.Email, @me.PhoneNumber</p>
+@if (ViewBag.Pending > 0) { <div class="alert alert-info"><a href="/Visitors">@ViewBag.Pending visitor request(s) waiting for your decision</a></div> }
+@if (Model.Count > 0)
+{
+  <table class="table"><tr><th>Flat</th><th>Floor</th><th>Owner</th><th>Current occupant</th></tr>
+  @foreach (var o in Model) { <tr><td>@o.Flat.Label</td><td>@o.Flat.Floor</td><td>@o.Flat.Owner.FullName</td><td>@o.User.FullName</td></tr> }
+  </table>
+}

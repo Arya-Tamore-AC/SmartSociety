@@ -1,0 +1,14 @@
+erDiagram
+  AspNetUsers ||--o{ AspNetUserRoles : has
+  AspNetRoles ||--o{ AspNetUserRoles : grants
+  AspNetUsers ||--o{ Flats : owns
+  Flats ||--o{ Occupancies : history
+  AspNetUsers ||--o{ Occupancies : lives_in
+  Flats ||--o{ Maintenances : billed
+  AspNetUsers |o--o{ Maintenances : pays
+  Flats ||--o{ Complaints : has
+  AspNetUsers ||--o{ Complaints : submits
+  AspNetUsers ||--o{ Announcements : publishes
+  Flats ||--o{ Visitors : receives
+  AspNetUsers ||--o{ Visitors : registers
+  AspNetUsers |o--o{ Visitors : decides

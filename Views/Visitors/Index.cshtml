@@ -1,0 +1,19 @@
+@model List<Visitor>
+@{ List<int> occupied = ViewBag.Occupied; var guard = User.IsInRole(Roles.Guard); var admin = User.IsInRole(Roles.Admin); }
+<h2>Visitors</h2>
+@if (guard) { <a class="btn btn-success" asp-action="Create">Register visitor</a> }
+<div class="table-responsive"><table class="table align-middle"><tr><th>Photo</th><th>Visitor</th><th>Flat</th><th>Status</th><th>Entry</th><th>Exit</th><th></th></tr>
+@foreach (var v in Model)
+{
+  var mine = occupied.Contains(v.FlatId);
+  <tr><td><a asp-action="Photo" asp-route-id="@v.Id"><img class="photo" src="@Url.Action("Photo", new { id = v.Id })" alt="Photo of @v.Name"></a></td>
+  <td>@v.Name<br>@v.Mobile<br>@v.Purpose<br><small>@v.CreatedAt.Ist()</small></td><td>@v.Flat.Label</td><td>@v.Status<br><small>@v.DecidedBy?.FullName</small></td><td>@v.EntryAt.Ist()</td><td>@v.ExitAt.Ist()</td><td>
+  @if (mine && v.Status == VisitorStatus.Pending)
+  {
+    <form asp-action="Decide" asp-route-id="@v.Id" method="post"><button name="approve" value="true" class="btn btn-sm btn-success">Approve</button> <button name="approve" value="false" class="btn btn-sm btn-danger">Reject</button></form>
+  }
+  @if (guard && v.Status == VisitorStatus.Approved && v.EntryAt is null) { <form asp-action="Entry" asp-route-id="@v.Id" method="post"><button class="btn btn-sm btn-primary">Record entry</button></form> }
+  @if ((guard || admin || mine) && v.EntryAt is not null && v.ExitAt is null) { <form asp-action="Exit" asp-route-id="@v.Id" method="post"><button class="btn btn-sm btn-secondary">Mark exit</button></form> }
+  </td></tr>
+}
+</table></div>
