@@ -1,24 +1,173 @@
+@using System.Globalization
 @model List<Maintenance>
-@{ var admin = User.IsInRole(Roles.Admin); }
-<h2>Maintenance</h2>
-@if (admin)
-{
-  <form asp-action="Generate" method="post" class="d-flex gap-2 mb-3"><input type="month" name="period" required class="form-control w-auto"><input type="number" name="amount" min="1" max="1000000" step="0.01" required placeholder="Amount" class="form-control w-auto"><button class="btn btn-success">Generate bills for all flats</button></form>
+@{
+    var admin = User.IsInRole(Roles.Admin);
+    var resident = !admin && User.IsInRole(Roles.Resident);
+    ViewData["Title"] = "Maintenance";
 }
-<div class="table-responsive"><table class="table"><tr><th>Flat</th><th>Month</th><th>Amount</th><th>Status</th><th>Paid by</th><th></th></tr>
-@foreach (var m in Model)
+
+@if (resident)
 {
-  <tr><td>@m.Flat.Label</td><td>@m.Period</td><td>₹@m.Amount</td><td>@m.Status @m.Method</td><td>@m.PaidBy?.FullName<br><small>@m.PaidAt.Ist()</small></td><td>
-  @if (m.Status == PayStatus.Pending)
-  {
-    <form asp-action="Pay" asp-route-id="@m.Id" method="post" class="d-flex gap-1"><select name="method" class="form-select form-select-sm w-auto">
-    @foreach (var x in Enum.GetValues<PayMethod>().Where(x => admin || x != PayMethod.Cash)) { <option>@x</option> }
-    </select><button class="btn btn-sm btn-success">@(admin ? "Mark paid" : "Pay")</button></form>
-    if (admin)
+    var india = CultureInfo.GetCultureInfo("en-IN");
+    string money(decimal amount) => amount.ToString("C2", india);
+    string selected = ViewBag.SelectedStatus ?? "All";
+    decimal pendingAmount = ViewBag.TotalPendingAmount;
+    decimal paidAmount = ViewBag.TotalPaidAmount;
+
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <h1 class="h3 mb-0">My maintenance</h1>
+        <a asp-controller="Home" asp-action="Index" class="btn btn-outline-secondary btn-sm">
+            Back to dashboard
+        </a>
+    </div>
+    <p class="text-secondary">Totals cover all bills for your flats, including payments by other occupants.</p>
+
+    <div class="row g-3 mb-4">
+        <div class="col-12 col-md-6">
+            <section class="card h-100 border-warning-subtle bg-warning-subtle">
+                <div class="card-body">
+                    <h2 class="h6">Total pending</h2>
+                    <div class="fs-3 fw-bold">@money(pendingAmount)</div>
+                    <span>Pending bills · @ViewBag.PendingCount</span>
+                </div>
+            </section>
+        </div>
+        <div class="col-12 col-md-6">
+            <section class="card h-100 border-success-subtle bg-success-subtle">
+                <div class="card-body">
+                    <h2 class="h6">Total paid</h2>
+                    <div class="fs-3 fw-bold">@money(paidAmount)</div>
+                    <span>Paid bills · @ViewBag.PaidCount</span>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h2 class="h5 mb-0">Billing history (@Model.Count)</h2>
+        <div role="group" aria-label="Filter bills by payment status" class="d-flex gap-2 bg-transparent p-0">
+            @foreach (var filter in new[] { "All", "Paid", "Pending" })
+            {
+                <a asp-controller="Maintenance" asp-action="Index" asp-route-status="@filter"
+                   class="btn btn-sm @(filter == selected ? "btn-success" : "btn-outline-success")"
+                   aria-current="@(filter == selected ? "page" : null)">@filter</a>
+            }
+        </div>
+    </div>
+
+    @if (Model.Count == 0)
     {
-      <form asp-action="Change" asp-route-id="@m.Id" method="post" class="d-flex gap-1 mt-1"><input type="number" name="amount" value="@m.Amount" min="1" step="0.01" class="form-control form-control-sm w-auto"><button class="btn btn-sm btn-outline-primary">Update</button><button name="delete" value="true" class="btn btn-sm btn-outline-danger">Delete</button></form>
+        <div class="alert alert-light border">
+            @(selected == "All" ? "No bills have been issued for your flats yet."
+                : $"No {selected.ToLowerInvariant()} bills found.")
+        </div>
     }
-  }
-  </td></tr>
+    else
+    {
+        <div class="table-responsive border rounded-3">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Flat</th>
+                        <th>Month</th>
+                        <th>Bill amount</th>
+                        <th>Status</th>
+                        <th>Payment details</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var bill in Model)
+                    {
+                        <tr>
+                            <td class="text-nowrap">@bill.Flat.Label</td>
+                            <td class="text-nowrap">@bill.Period</td>
+                            <td>@money(bill.Amount)</td>
+                            <td>
+                                <span class="badge @(bill.Status == PayStatus.Paid ? "text-bg-success" : "text-bg-warning")">
+                                    @bill.Status
+                                </span>
+                            </td>
+                            <td>
+                                @if (bill.Status == PayStatus.Pending)
+                                {
+                                    <form asp-action="Pay" asp-route-id="@bill.Id" method="post"
+                                          class="d-flex align-items-center gap-2">
+                                        <select name="method" required class="form-select form-select-sm w-auto"
+                                                aria-label="Payment method for @bill.Flat.Label @bill.Period">
+                                            <option value="">Select method</option>
+                                            @foreach (var method in Enum.GetValues<PayMethod>().Where(x => x != PayMethod.Cash))
+                                            {
+                                                <option value="@method">@method</option>
+                                            }
+                                        </select>
+                                        <button class="btn btn-success btn-sm" type="submit">Pay</button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <div>@money(bill.PaidAmount) · @bill.Method</div>
+                                    <!-- Download Payment Receipt -->
+
+                                    <a asp-controller="MaintenanceReceipt"
+                                       asp-action="Download"
+                                       asp-route-id="@bill.Id"
+                                       class="btn btn-sm btn-outline-success">
+
+                                        Download PDF
+
+                                    </a>
+                                    <small class="text-secondary">
+                                        @(bill.PaidBy?.FullName ?? "Payer unavailable") · @bill.PaidAt.Ist()
+                                    </small>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <p class="small text-secondary mt-2">Demo payments only. No money is transferred. Times are shown in IST.</p>
+    }
 }
-</table></div>
+else
+{
+    <!-- Existing Admin and Tenant controls -->
+    <h2>Maintenance</h2>
+    @if (admin)
+    {
+        <form asp-action="Generate" method="post" class="d-flex gap-2 mb-3"><input type="month" name="period" required class="form-control w-auto"><input type="number" name="amount" min="1" max="1000000" step="0.01" required placeholder="Amount" class="form-control w-auto"><button class="btn btn-success">Generate bills for all flats</button></form>
+    }
+    <div class="table-responsive">
+        <table class="table">
+            <tr><th>Flat</th><th>Month</th><th>Amount</th><th>Status</th><th>Paid by</th><th></th></tr>
+            @foreach (var m in Model)
+            {
+                <tr>
+                    <td>@m.Flat.Label</td>
+                    <td>@m.Period</td>
+                    <td>₹@m.Amount</td>
+                    <td>@m.Status @m.Method</td>
+                    <td>@m.PaidBy?.FullName<br><small>@m.PaidAt.Ist()</small></td>
+                    <td>
+                        @if (m.Status == PayStatus.Pending)
+                        {
+                            <form asp-action="Pay" asp-route-id="@m.Id" method="post" class="d-flex gap-1">
+                                <select name="method" class="form-select form-select-sm w-auto">
+                                    @foreach (var x in Enum.GetValues<PayMethod>().Where(x => admin || x != PayMethod.Cash))
+                                    {
+                                        <option>@x</option>
+                                    }
+                                </select><button class="btn btn-sm btn-success">@(admin ? "Mark paid" : "Pay")</button>
+                            </form>
+                            if (admin)
+                            {
+                                <form asp-action="Change" asp-route-id="@m.Id" method="post" class="d-flex gap-1 mt-1"><input type="number" name="amount" value="@m.Amount" min="1" step="0.01" class="form-control form-control-sm w-auto"><button class="btn btn-sm btn-outline-primary">Update</button><button name="delete" value="true" class="btn btn-sm btn-outline-danger">Delete</button></form>
+                            }
+                        }
+                    </td>
+                </tr>
+            }
+        </table>
+    </div>
+
+}

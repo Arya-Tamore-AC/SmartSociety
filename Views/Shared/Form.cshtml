@@ -1,20 +1,56 @@
+@using Microsoft.AspNetCore.Mvc.Rendering
 @model object
+
 <form method="post" enctype="multipart/form-data" class="col-md-6">
-  <div asp-validation-summary="All" class="text-danger"></div>
-  @foreach (var p in ViewData.ModelMetadata.Properties)
-  {
-    <div class="mb-3">
-      @Html.Label(p.PropertyName, null, new { @class = "form-label" })
-      @if (p.ModelType == typeof(IFormFile))
-      {
-        <input type="file" name="@p.PropertyName" class="form-control" accept=".jpg,.jpeg,.png" data-val="true" data-val-required="Photo is required.">
-      }
-      else
-      {
-        @Html.Editor(p.PropertyName!, new { htmlAttributes = new { @class = "form-control" } })
-      }
-      @Html.ValidationMessage(p.PropertyName!, "", new { @class = "text-danger" })
-    </div>
-  }
-  <button class="btn btn-success">Save</button>
+
+    <div asp-validation-summary="All" class="text-danger"></div>
+
+    @foreach (var p in ViewData.ModelMetadata.Properties)
+    {
+        <div class="mb-3">
+
+            @Html.Label(p.PropertyName, null,
+                new { @class = "form-label" })
+
+            @if (p.ModelType == typeof(IFormFile))
+            {
+                <input type="file"
+                       name="@p.PropertyName"
+                       class="form-control"
+                       accept=".jpg,.jpeg,.png"
+                       data-val="true"
+                       data-val-required="Photo is required.">
+            }
+
+            // Dropdown functionality
+            else if (ViewData[p.PropertyName!] is IEnumerable<SelectListItem> options)
+            {
+                @Html.DropDownList(
+                    p.PropertyName!,
+                    options,
+                    "-- select --",
+                    new { @class = "form-select" }
+                )
+            }
+
+            else
+            {
+                @Html.Editor(p.PropertyName!,
+                    new
+                    {
+                        htmlAttributes = new
+                        {
+                            @class = "form-control"
+                        }
+                    })
+            }
+
+            @Html.ValidationMessage(p.PropertyName!, "",
+                new { @class = "text-danger" })
+
+        </div>
+    }
+
+    <button class="btn btn-success">Save</button>
+
 </form>

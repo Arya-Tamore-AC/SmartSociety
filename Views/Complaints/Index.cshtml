@@ -1,17 +1,456 @@
 @model List<Complaint>
-<h2>Complaints</h2>
-@if (!User.IsInRole(Roles.Admin)) { <a class="btn btn-success" asp-action="Create">New complaint</a> }
-<div class="table-responsive"><table class="table"><tr><th>Flat / by</th><th>Complaint</th><th>Priority</th><th>Status</th></tr>
-@foreach (var c in Model)
-{
-  <tr><td>@c.Flat.Label<br>@c.User.FullName</td><td><b>@c.Subject</b><br>@c.Description<br><small>@c.CreatedAt.Ist()</small></td><td>@c.Priority</td><td>
-  @if (User.IsInRole(Roles.Admin))
-  {
-    <form asp-action="Status" asp-route-id="@c.Id" method="post" class="d-flex gap-1"><select name="status" class="form-select form-select-sm">
-    @foreach (var s in Enum.GetValues<ComplaintStatus>()) { <option selected="@(s == c.Status)">@s</option> }
-    </select><button class="btn btn-sm btn-outline-success">Update</button></form>
-  }
-  else { @c.Status }
-  </td></tr>
+
+@{
+    ViewData["Title"] = "Complaints";
+
+    var admin = User.IsInRole(Roles.Admin);
+
+    var resident = !admin && User.IsInRole(Roles.Resident);
 }
-</table></div>
+
+
+<!-- Page Heading -->
+
+<div class="d-flex justify-content-between
+    align-items-center mb-4">
+
+    <h2 class="text-success">Complaints</h2>
+
+    <a asp-controller="Home"
+       asp-action="Index"
+       class="btn btn-outline-secondary">
+
+        Back to Dashboard
+
+    </a>
+
+</div>
+
+
+<!-- Register Complaint Button -->
+@if (!admin)
+{
+    <a class="btn btn-success mb-3"
+       asp-action="Create">
+
+        + Register Complaint
+
+    </a>
+}
+
+
+<!-- ============ RESIDENT MODULE START ============ -->
+@if (resident)
+{
+    var counts = ViewBag.Counts
+        as Dictionary<ComplaintStatus, int> ?? new();
+
+    ComplaintStatus? selectedStatus = ViewBag.SelectedStatus;
+
+    Priority? selectedPriority = ViewBag.SelectedPriority;
+
+
+    <!-- Complaint Summary Cards -->
+
+    <div class="row g-3 mb-4">
+
+        <!-- Total Complaints -->
+
+        <div class="col-12 col-md-4 col-lg">
+
+            <div class="card bg-dark text-white shadow-sm h-100">
+
+                <div class="card-body">
+
+                    <h6>Total Complaints</h6>
+
+                    <h2>@counts.Values.Sum()</h2>
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- Open Complaints -->
+
+        <div class="col-12 col-md-4 col-lg">
+
+            <div class="card bg-primary text-white shadow-sm h-100">
+
+                <div class="card-body">
+
+                    <h6>Open</h6>
+
+                    <h2>
+                        @counts.GetValueOrDefault(ComplaintStatus.Open)
+                    </h2>
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- In Progress Complaints -->
+
+        <div class="col-12 col-md-4 col-lg">
+
+            <div class="card bg-warning text-dark shadow-sm h-100">
+
+                <div class="card-body">
+
+                    <h6>In Progress</h6>
+
+                    <h2>
+                        @counts.GetValueOrDefault(ComplaintStatus.InProgress)
+                    </h2>
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- Resolved Complaints -->
+
+        <div class="col-12 col-md-4 col-lg">
+
+            <div class="card bg-success text-white shadow-sm h-100">
+
+                <div class="card-body">
+
+                    <h6>Resolved</h6>
+
+                    <h2>
+                        @counts.GetValueOrDefault(ComplaintStatus.Resolved)
+                    </h2>
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- Rejected Complaints -->
+
+        <div class="col-12 col-md-4 col-lg">
+
+            <div class="card bg-danger text-white shadow-sm h-100">
+
+                <div class="card-body">
+
+                    <h6>Rejected</h6>
+
+                    <h2>
+                        @counts.GetValueOrDefault(ComplaintStatus.Rejected)
+                    </h2>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- Search and Filter Section -->
+
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-header bg-dark text-white">
+
+            <h5 class="mb-0">Search and Filter Complaints</h5>
+
+        </div>
+
+        <div class="card-body">
+
+            <form method="get" asp-action="Index">
+
+                <div class="row g-3">
+
+                    <!-- Search by Subject -->
+
+                    <div class="col-md-4">
+
+                        <label for="search" class="form-label">
+                            Search Complaint
+                        </label>
+
+                        <input type="text"
+                               id="search"
+                               name="search"
+                               value="@ViewBag.Search"
+                               class="form-control"
+                               placeholder="Enter complaint subject" />
+
+                    </div>
+
+
+                    <!-- Status Filter -->
+
+                    <div class="col-md-3">
+
+                        <label for="status" class="form-label">
+                            Status
+                        </label>
+
+                        <select id="status"
+                                name="status"
+                                class="form-select">
+
+                            <option value="">All Status</option>
+
+                            @foreach (var s in Enum.GetValues<ComplaintStatus>())
+                            {
+                                <option value="@s"
+                                        selected="@(s == selectedStatus)">
+
+                                    @(s == ComplaintStatus.InProgress
+                                        ? "In Progress"
+                                        : s.ToString())
+
+                                </option>
+                            }
+
+                        </select>
+
+                    </div>
+
+
+                    <!-- Priority Filter -->
+
+                    <div class="col-md-2">
+
+                        <label for="priority" class="form-label">
+                            Priority
+                        </label>
+
+                        <select id="priority"
+                                name="priority"
+                                class="form-select">
+
+                            <option value="">All Priority</option>
+
+                            @foreach (var p in Enum.GetValues<Priority>())
+                            {
+                                <option value="@p"
+                                        selected="@(p == selectedPriority)">
+
+                                    @p
+
+                                </option>
+                            }
+
+                        </select>
+
+                    </div>
+
+
+                    <!-- Search and Reset Buttons -->
+
+                    <div class="col-md-3 d-flex
+                        align-items-end gap-2">
+
+                        <button type="submit"
+                                class="btn btn-success">
+
+                            Search
+
+                        </button>
+
+                        <a asp-action="Index"
+                           class="btn btn-secondary">
+
+                            Reset
+
+                        </a>
+
+                    </div>
+
+                </div>
+
+            </form>
+
+        </div>
+
+    </div>
+
+
+    <h5 class="mb-3">
+
+        Matching Complaints (@Model.Count)
+
+    </h5>
+}
+
+<!-- ============ RESIDENT MODULE END ============ -->
+<!-- Complaint Table -->
+
+<div class="card shadow-sm">
+
+    <div class="card-body">
+
+        @if (Model.Count == 0)
+        {
+            <div class="alert alert-info mb-0">
+
+                No complaints found.
+
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+
+                <table class="table table-bordered
+                    table-hover align-middle">
+
+                    <thead class="table-dark">
+
+                        <tr>
+                            <th>Flat</th>
+                            <th>Registered By</th>
+                            <th>Subject</th>
+                            <th>Description</th>
+                            <th>Priority</th>
+                            <th>Status</th>
+                            <th>Created Date</th>
+                        </tr>
+
+                    </thead>
+
+                    <tbody>
+
+                        @foreach (var c in Model)
+                        {
+                            <tr>
+
+                                <td>@c.Flat.Label</td>
+
+                                <td>@c.User.FullName</td>
+
+                                <td>
+                                    <strong>@c.Subject</strong>
+                                </td>
+
+                                <td>@c.Description</td>
+
+
+                                <!-- Priority Badge -->
+
+                                <td>
+
+                                    @if (c.Priority == Priority.High)
+                                    {
+                                        <span class="badge bg-danger">
+                                            High
+                                        </span>
+                                    }
+                                    else if (c.Priority == Priority.Medium)
+                                    {
+                                        <span class="badge bg-warning text-dark">
+                                            Medium
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-success">
+                                            Low
+                                        </span>
+                                    }
+
+                                </td>
+
+
+                                <!-- Complaint Status -->
+
+                                <td>
+
+                                    @if (admin)
+                                    {
+                                        <!-- Existing Admin Functionality -->
+
+                                        <form asp-action="Status"
+                                              asp-route-id="@c.Id"
+                                              method="post"
+                                              class="d-flex gap-1">
+
+                                            <select name="status"
+                                                    class="form-select form-select-sm">
+
+                                                @foreach (var s in Enum.GetValues<ComplaintStatus>())
+                                                {
+                                                    <option value="@s"
+                                                            selected="@(s == c.Status)">
+
+                                                        @s
+
+                                                    </option>
+                                                }
+
+                                            </select>
+
+                                            <button type="submit"
+                                                    class="btn btn-sm btn-outline-success">
+
+                                                Update
+
+                                            </button>
+
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        @if (c.Status == ComplaintStatus.Open)
+                                        {
+                                            <span class="badge bg-primary">
+                                                Open
+                                            </span>
+                                        }
+                                        else if (c.Status == ComplaintStatus.InProgress)
+                                        {
+                                            <span class="badge bg-warning text-dark">
+                                                In Progress
+                                            </span>
+                                        }
+                                        else if (c.Status == ComplaintStatus.Resolved)
+                                        {
+                                            <span class="badge bg-success">
+                                                Resolved
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-danger">
+                                                Rejected
+                                            </span>
+                                        }
+                                    }
+
+                                </td>
+
+
+                                <!-- Created Date -->
+
+                                <td>@c.CreatedAt.Ist()</td>
+
+                            </tr>
+                        }
+
+                    </tbody>
+
+                </table>
+
+            </div>
+        }
+
+    </div>
+
+</div>

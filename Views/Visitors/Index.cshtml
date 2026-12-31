@@ -1,19 +1,503 @@
 @model List<Visitor>
-@{ List<int> occupied = ViewBag.Occupied; var guard = User.IsInRole(Roles.Guard); var admin = User.IsInRole(Roles.Admin); }
-<h2>Visitors</h2>
-@if (guard) { <a class="btn btn-success" asp-action="Create">Register visitor</a> }
-<div class="table-responsive"><table class="table align-middle"><tr><th>Photo</th><th>Visitor</th><th>Flat</th><th>Status</th><th>Entry</th><th>Exit</th><th></th></tr>
-@foreach (var v in Model)
-{
-  var mine = occupied.Contains(v.FlatId);
-  <tr><td><a asp-action="Photo" asp-route-id="@v.Id"><img class="photo" src="@Url.Action("Photo", new { id = v.Id })" alt="Photo of @v.Name"></a></td>
-  <td>@v.Name<br>@v.Mobile<br>@v.Purpose<br><small>@v.CreatedAt.Ist()</small></td><td>@v.Flat.Label</td><td>@v.Status<br><small>@v.DecidedBy?.FullName</small></td><td>@v.EntryAt.Ist()</td><td>@v.ExitAt.Ist()</td><td>
-  @if (mine && v.Status == VisitorStatus.Pending)
-  {
-    <form asp-action="Decide" asp-route-id="@v.Id" method="post"><button name="approve" value="true" class="btn btn-sm btn-success">Approve</button> <button name="approve" value="false" class="btn btn-sm btn-danger">Reject</button></form>
-  }
-  @if (guard && v.Status == VisitorStatus.Approved && v.EntryAt is null) { <form asp-action="Entry" asp-route-id="@v.Id" method="post"><button class="btn btn-sm btn-primary">Record entry</button></form> }
-  @if ((guard || admin || mine) && v.EntryAt is not null && v.ExitAt is null) { <form asp-action="Exit" asp-route-id="@v.Id" method="post"><button class="btn btn-sm btn-secondary">Mark exit</button></form> }
-  </td></tr>
+
+@{
+    ViewData["Title"] = "Visitors";
+
+    List<int> occupied = ViewBag.Occupied;
+
+    var guard = User.IsInRole(Roles.Guard);
+
+    var admin = User.IsInRole(Roles.Admin);
+
+    var resident = !admin && !guard &&
+                   User.IsInRole(Roles.Resident);
 }
-</table></div>
+
+
+<!-- Page Heading -->
+
+<div class="d-flex justify-content-between
+    align-items-center mb-4">
+
+    <h2 class="text-success">Visitor History</h2>
+
+    <a asp-controller="Home"
+       asp-action="Index"
+       class="btn btn-outline-secondary">
+
+        Back to Dashboard
+
+    </a>
+
+</div>
+
+
+<!-- Guard Functionality -->
+@if (guard)
+{
+    <a class="btn btn-success mb-3"
+       asp-action="Create">
+
+        + Register Visitor
+
+    </a>
+}
+
+
+<!-- ============ RESIDENT MODULE START ============ -->
+@if (resident)
+{
+    var counts = ViewBag.Counts
+        as Dictionary<VisitorStatus, int> ?? new();
+
+    VisitorStatus? selectedStatus = ViewBag.SelectedStatus;
+
+
+    <!-- Visitor Summary Cards -->
+
+    <div class="row g-3 mb-4">
+
+        <!-- Total Visitors -->
+
+        <div class="col-12 col-md-4 col-lg">
+
+            <div class="card bg-dark text-white shadow-sm h-100">
+
+                <div class="card-body">
+
+                    <h6>Total Visits</h6>
+
+                    <h2>@counts.Values.Sum()</h2>
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- Pending Visitors -->
+
+        <div class="col-12 col-md-4 col-lg">
+
+            <div class="card bg-warning text-dark shadow-sm h-100">
+
+                <div class="card-body">
+
+                    <h6>Pending</h6>
+
+                    <h2>
+                        @counts.GetValueOrDefault(VisitorStatus.Pending)
+                    </h2>
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- Approved Visitors -->
+
+        <div class="col-12 col-md-4 col-lg">
+
+            <div class="card bg-success text-white shadow-sm h-100">
+
+                <div class="card-body">
+
+                    <h6>Approved</h6>
+
+                    <h2>
+                        @counts.GetValueOrDefault(VisitorStatus.Approved)
+                    </h2>
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- Rejected Visitors -->
+
+        <div class="col-12 col-md-4 col-lg">
+
+            <div class="card bg-danger text-white shadow-sm h-100">
+
+                <div class="card-body">
+
+                    <h6>Rejected</h6>
+
+                    <h2>
+                        @counts.GetValueOrDefault(VisitorStatus.Rejected)
+                    </h2>
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- Currently Inside -->
+
+        <div class="col-12 col-md-4 col-lg">
+
+            <div class="card bg-primary text-white shadow-sm h-100">
+
+                <div class="card-body">
+
+                    <h6>Currently Inside</h6>
+
+                    <h2>@ViewBag.Inside</h2>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- Search and Filter Section -->
+
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-header bg-dark text-white">
+
+            <h5 class="mb-0">Search and Filter Visitors</h5>
+
+        </div>
+
+        <div class="card-body">
+
+            <form asp-action="Index" method="get">
+
+                <div class="row g-3">
+
+                    <!-- Search by Name or Mobile -->
+
+                    <div class="col-md-4">
+
+                        <label for="search" class="form-label">
+                            Visitor Name or Mobile
+                        </label>
+
+                        <input type="text"
+                               id="search"
+                               name="search"
+                               value="@ViewBag.Search"
+                               class="form-control"
+                               placeholder="Enter name or mobile number" />
+
+                    </div>
+
+
+                    <!-- Date Filter -->
+
+                    <div class="col-md-3">
+
+                        <label for="date" class="form-label">
+                            Registration Date (IST)
+                        </label>
+
+                        <input type="date"
+                               id="date"
+                               name="date"
+                               value="@ViewBag.DateText"
+                               min="1001-01-01"
+                               max="9998-12-31"
+                               class="form-control" />
+
+                    </div>
+
+
+                    <!-- Status Filter -->
+
+                    <div class="col-md-2">
+
+                        <label for="status" class="form-label">
+                            Status
+                        </label>
+
+                        <select id="status"
+                                name="status"
+                                class="form-select">
+
+                            <option value="">All Status</option>
+
+                            @foreach (var s in Enum.GetValues<VisitorStatus>())
+                            {
+                                <option value="@s"
+                                        selected="@(s == selectedStatus)">
+
+                                    @s
+
+                                </option>
+                            }
+
+                        </select>
+
+                    </div>
+
+
+                    <!-- Search and Reset Button -->
+
+                    <div class="col-md-3 d-flex
+                        align-items-end gap-2">
+
+                        <button type="submit"
+                                class="btn btn-success">
+
+                            Search
+
+                        </button>
+
+                        <a asp-action="Index"
+                           class="btn btn-secondary">
+
+                            Reset
+
+                        </a>
+
+                    </div>
+
+                </div>
+
+            </form>
+
+        </div>
+
+    </div>
+
+
+    <h5 class="mb-3">
+
+        Visitors Displayed (@Model.Count)
+
+    </h5>
+
+    <p class="text-muted">
+
+        Showing up to 200 latest matching visitor records.
+
+    </p>
+}
+
+<!-- ============ RESIDENT MODULE END ============ -->
+<!-- Visitor History Table -->
+
+<div class="card shadow-sm">
+
+    <div class="card-body">
+
+        @if (Model.Count == 0)
+        {
+            <div class="alert alert-info mb-0">
+
+                No visitor records found.
+
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+
+                <table class="table table-bordered
+                    table-hover align-middle">
+
+                    <thead class="table-dark">
+
+                        <tr>
+                            <th>Photo</th>
+                            <th>Visitor Name</th>
+                            <th>Mobile</th>
+                            <th>Purpose</th>
+                            <th>Flat</th>
+                            <th>Status</th>
+                            <th>Registration Time</th>
+                            <th>Entry Time</th>
+                            <th>Exit Time</th>
+                            <th>Action</th>
+                        </tr>
+
+                    </thead>
+
+                    <tbody>
+
+                        @foreach (var v in Model)
+                        {
+                            var mine = occupied.Contains(v.FlatId);
+
+                            <tr>
+
+                                <!-- Visitor Photo -->
+
+                                <td>
+
+                                    <a asp-action="Photo"
+                                       asp-route-id="@v.Id">
+
+                                        <img class="photo rounded"
+                                             src="@Url.Action("Photo", new { id = v.Id })"
+                                             alt="Photo of @v.Name" />
+
+                                    </a>
+
+                                </td>
+
+
+                                <!-- Visitor Details -->
+
+                                <td>
+                                    <strong>@v.Name</strong>
+                                </td>
+
+                                <td>@v.Mobile</td>
+
+                                <td>@v.Purpose</td>
+
+                                <td>@v.Flat.Label</td>
+
+
+                                <!-- Visitor Status -->
+
+                                <td>
+
+                                    @if (v.Status == VisitorStatus.Pending)
+                                    {
+                                        <span class="badge bg-warning text-dark">
+                                            Pending
+                                        </span>
+                                    }
+                                    else if (v.Status == VisitorStatus.Approved)
+                                    {
+                                        <span class="badge bg-success">
+                                            Approved
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-danger">
+                                            Rejected
+                                        </span>
+                                    }
+
+                                    <br />
+
+                                    <small class="text-muted">
+                                        @v.DecidedBy?.FullName
+                                    </small>
+
+                                </td>
+
+
+                                <!-- Date and Time -->
+
+                                <td>@v.CreatedAt.Ist()</td>
+
+                                <td>@v.EntryAt.Ist()</td>
+
+                                <td>@v.ExitAt.Ist()</td>
+
+
+                                <!-- Action Buttons -->
+
+                                <td>
+
+                                    <!-- Resident or Tenant Approval -->
+                                    @if (mine && v.Status == VisitorStatus.Pending)
+                                    {
+                                        <form asp-action="Decide"
+                                              asp-route-id="@v.Id"
+                                              method="post"
+                                              class="d-flex gap-1">
+
+                                            <button type="submit"
+                                                    name="approve"
+                                                    value="true"
+                                                    class="btn btn-sm btn-success">
+
+                                                Approve
+
+                                            </button>
+
+                                            <button type="submit"
+                                                    name="approve"
+                                                    value="false"
+                                                    class="btn btn-sm btn-danger">
+
+                                                Reject
+
+                                            </button>
+
+                                        </form>
+                                    }
+
+
+                                    <!-- Guard Entry -->
+                                    @if (guard &&
+                                                                             v.Status == VisitorStatus.Approved &&
+                                                                             v.EntryAt is null)
+                                    {
+                                        <form asp-action="Entry"
+                                              asp-route-id="@v.Id"
+                                              method="post">
+
+                                            <button type="submit"
+                                                    class="btn btn-sm btn-primary">
+
+                                                Record Entry
+
+                                            </button>
+
+                                        </form>
+                                    }
+
+
+                                    <!-- Mark Visitor Exit -->
+                                    @if ((guard || admin || mine) &&
+                                                                             v.EntryAt is not null &&
+                                                                             v.ExitAt is null)
+                                    {
+                                        <form asp-action="Exit"
+                                              asp-route-id="@v.Id"
+                                              method="post">
+
+                                            <button type="submit"
+                                                    class="btn btn-sm btn-secondary">
+
+                                                Mark Exit
+
+                                            </button>
+
+                                        </form>
+                                    }
+
+
+                                    <!-- Visitor Exited -->
+                                    @if (v.ExitAt is not null)
+                                    {
+                                        <span class="badge bg-secondary">
+
+                                            Exited
+
+                                        </span>
+                                    }
+
+                                </td>
+
+                            </tr>
+                        }
+
+                    </tbody>
+
+                </table>
+
+            </div>
+        }
+
+    </div>
+
+</div>

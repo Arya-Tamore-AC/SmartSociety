@@ -11,11 +11,116 @@ namespace SmartSociety.Controllers;
 [Authorize]
 public class VisitorsController(AppDb db, AccessService access, PhotoService photos) : Controller
 {
-    public async Task<IActionResult> Index()
+    // =============== RESIDENT MODULE START ===============
+
+    [HttpGet]
+    public async Task<IActionResult> Index(
+        string? search,
+        VisitorStatus? status,
+        DateOnly? date)
     {
-        ViewBag.Occupied = await access.OccupiedFlatIds(User).ToListAsync();
-        return View(await access.Visitors(User).Include(v => v.Flat).Include(v => v.DecidedBy).OrderByDescending(v => v.CreatedAt).Take(200).ToListAsync());
+        // Get occupied flats
+        ViewBag.Occupied = await access
+            .OccupiedFlatIds(User)
+            .ToListAsync();
+
+
+        // Get authorized visitor records
+        var query = access.Visitors(User)
+                          .AsNoTracking();
+
+
+        // Resident functionality
+        if (User.IsInRole(Roles.Resident) &&
+            !User.IsInRole(Roles.Admin) &&
+            !User.IsInRole(Roles.Guard))
+        {
+            // Validate filters
+            if (!ModelState.IsValid ||
+                (date.HasValue &&
+                (date.Value.Year < 1001 ||
+                 date.Value.Year > 9998)))
+            {
+                return BadRequest("Invalid visitor filter.");
+            }
+
+
+            // 1. Visitor count according to status
+            ViewBag.Counts = await query
+                .GroupBy(v => v.Status)
+                .Select(g => new
+                {
+                    Status = g.Key,
+                    Count = g.Count()
+                })
+                .ToDictionaryAsync(
+                    x => x.Status,
+                    x => x.Count);
+
+
+            // 2. Currently inside society
+            ViewBag.Inside = await query
+                .CountAsync(v =>
+                    v.EntryAt != null &&
+                    v.ExitAt == null);
+
+
+            // 3. Search by name or mobile number
+            search = search?.Trim();
+
+            if (!string.IsNullOrEmpty(search))
+            {
+                query = query.Where(v =>
+                    v.Name.Contains(search) ||
+                    v.Mobile.Contains(search));
+            }
+
+
+            // 4. Filter by visitor status
+            if (status.HasValue)
+            {
+                query = query.Where(v =>
+                    v.Status == status.Value);
+            }
+
+
+            // 5. Filter by registration date in IST
+            if (date.HasValue)
+            {
+                var start = date.Value
+                    .ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)
+                    .AddMinutes(-330);
+
+                var end = start.AddDays(1);
+
+                query = query.Where(v =>
+                    v.CreatedAt >= start &&
+                    v.CreatedAt < end);
+            }
+
+
+            // 6. Send selected filters to frontend
+            ViewBag.Search = search;
+
+            ViewBag.SelectedStatus = status;
+
+            ViewBag.DateText = date?.ToString(
+                "yyyy-MM-dd",
+                System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+
+        // Fetch visitor history
+        return View(await query
+            .Include(v => v.Flat)
+            .Include(v => v.DecidedBy)
+            .OrderByDescending(v => v.CreatedAt)
+            .ThenByDescending(v => v.Id)
+            .Take(200)
+            .ToListAsync());
     }
+
+    // =============== RESIDENT MODULE END ===============
     public async Task<IActionResult> Photo(int id)
     {
         var v = await access.Visitors(User).FirstOrDefaultAsync(x => x.Id == id);
